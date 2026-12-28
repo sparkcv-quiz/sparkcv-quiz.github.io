@@ -105,7 +105,7 @@ if (me?.pid && me.name && me.loc) check(); else join();
 
 function trainer() {
 const app = document.getElementById("app"), show = (...k) => fill(app, ...k);
-let pin = sessionStorage.getItem("pin") || "", group = "mexico", quiz = 1, data = null, err = "", timer, seq = 0; const opened = new Set();
+let pin = sessionStorage.getItem("pin") || "", group = "mexico", quiz = 1, data = null, rows = [], err = "", timer, seq = 0; const opened = new Set();
 const call = (action, extra = {}) => api("cvq_host", { p: { pin, action, group, quiz, ...extra } });
 
 function pinForm(first, msg = "") {
@@ -120,7 +120,7 @@ function pinForm(first, msg = "") {
 }
 async function refresh(strict) {
   clearTimeout(timer); const my = ++seq;
-  try { const d = await call("results"); if (my !== seq) return; data = d; err = ""; } catch (e) {
+  try { const [d, x] = await Promise.all([call("results"), call("export")]); if (my !== seq) return; data = d; rows = x.rows.filter((r) => r.quiz === d.quiz); err = ""; } catch (e) {
     if (strict) throw e; if (my !== seq) return;
     if (e.status === 401) { sessionStorage.removeItem("pin"); return pinForm(false, e.message); } err = `${e.message} Showing the last numbers.`;
   }
@@ -135,10 +135,16 @@ function caseBox(c, open) {
   return el("details", { open: open || opened.has(id), ontoggle: (e) => (e.target.open ? opened.add(id) : opened.delete(id)) }, el("summary", {}, c.case ? `Case ${c.case}: what to say and links` : "What to say"),
     el("dl", {}, [["Say this", c.teach], ["What went wrong", c.wrong], ["Right answer", c.right], ["Reference page", c.ref], [`Competitor page${c.site ? ` (${c.site})` : ""}`, c.comp]].filter((x) => x[1]).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, link(d))])));
 }
+function whoBox(q, i) {
+  const id = `who${group}${quiz}${i}`, names = (v) => rows.filter((r) => (r.answers[i] ?? null) === v).map((r) => r.name).join(", ");
+  if (!rows.length) return null;
+  return el("details", { open: opened.has(id), ontoggle: (e) => (e.target.open ? opened.add(id) : opened.delete(id)) }, el("summary", {}, "Who picked what (don't show this on a shared screen)"),
+    el("dl", {}, [...q.a.map((a, k) => [k === q.c ? `${a} (right)` : a, names(k) || "Nobody"]), ["No answer yet", names(null)]].filter((x) => x[1]).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, d)])));
+}
 async function csv() {
   try {
     const { rows, key } = await call("export"), n = key[0].length, safe = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
-    const out = [["Quiz", "Name", "Location", "Right", "Out of", ...Array.from({ length: n }, (_, i) => `Q${i + 1}`), "Last saved (UTC)"], ...rows.map((r) => { const ok = r.answers.map((a, i) => a === key[r.quiz - 1][i]); return [r.quiz, r.name, r.loc, ok.filter(Boolean).length, n, ...r.answers.map((a, i) => (a === null ? "no answer" : ok[i] ? "right" : "wrong")), r.at]; })];
+    const out = [["Quiz", "Name", "Location", "Right", "Out of", ...Array.from({ length: n }, (_, i) => `Q${i + 1}`), "Last saved (UTC)"], ...rows.map((r) => { const ok = r.answers.map((a, i) => a === key[r.quiz - 1][i]); return [r.quiz, r.name, r.loc, ok.filter(Boolean).length, n, ...r.answers.map((a, i) => (a === null ? "no answer" : `${"ABCD"[a]} (${ok[i] ? "right" : "wrong"})`)), r.at]; })];
     const u = URL.createObjectURL(new Blob(["\ufeff" + out.map((r) => r.map(safe).join(",")).join("\r\n")], { type: "text/csv" }));
     el("a", { href: u, download: `sparkcv-quiz-${group}.csv` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   } catch (e) { err = e.message; draw(); }
@@ -159,7 +165,7 @@ function draw() {
     data.people.length > 0 && el("details", { className: "card", open: opened.has("people"), ontoggle: (e) => (e.target.open ? opened.add("people") : opened.delete("people")) }, el("summary", {}, "Scores by person (don't show this on a shared screen)"),
       el("div", { className: "scroll" }, el("table", {}, el("tr", {}, ["Name", "Location", "Quiz 1", "Quiz 2", "Quiz 3", "Total", ""].map((t) => el("th", {}, t))), data.people.map((x) => { const v = Object.values(x.scores), t = Math.round((100 * v.reduce((a, c) => a + c, 0)) / (6 * v.length)); return el("tr", {}, [x.name, x.loc, ...[1, 2, 3].map((k) => (k in x.scores ? `${x.scores[k]} of 6` : "-")), `${t}%`].map((c) => el("td", {}, c)), el("td", {}, el("span", { className: `tag ${t < 70 ? "full" : "line"}` }, t < 70 ? "Needs help" : "OK"))); })))),
     el("h2", {}, "Question by question"), qs.map((q) => el("div", { className: "card q" }, el("div", {}, el("div", { className: "big" }, q.p === null ? "-" : `${q.p}%`), el("span", { className: `tag ${q.p === null ? "none" : q.p < 70 ? "full" : "line"}` }, q.p === null ? "No answers" : q.p < 70 ? "Teach in full" : "One line")),
-      el("div", {}, el("h3", {}, `${q.n}. ${q.q}`), q.a.map((a, k) => el("div", { className: `pick${k === q.c ? " r" : ""}` }, el("span", {}, k === q.c ? `${a} (right)` : a), el("progress", { max: Math.max(1, q.answered), value: q.picks[k], "aria-label": a }), el("span", {}, String(q.picks[k])))), caseBox(q)))),
+      el("div", {}, el("h3", {}, `${q.n}. ${q.q}`), q.a.map((a, k) => el("div", { className: `pick${k === q.c ? " r" : ""}` }, el("span", {}, k === q.c ? `${a} (right)` : a), el("progress", { max: Math.max(1, q.answered), value: q.picks[k], "aria-label": a }), el("span", {}, String(q.picks[k])))), caseBox(q), whoBox(q, q.n - 1)))),
     data.extras.length > 0 && [el("h2", {}, "Extra cases, if there is time"), data.extras.map((c) => el("div", { className: "card" }, el("h3", {}, c.topic), caseBox(c)))]);
 }
 (async () => { try { if (pin) { await refresh(true); return; } } catch { pin = ""; sessionStorage.removeItem("pin"); } try { const r = await api("cvq_host", { p: { action: "status" } }); pinForm(!r.hasPin); } catch (e) { show(el("p", { className: "err" }, e.message), el("button", { onclick: () => location.reload() }, "Try again")); } })();
