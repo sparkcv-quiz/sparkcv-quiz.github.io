@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>SparkCV workshop quiz</title><style>
+:root{--ink:#17233b;--mut:#5b6780;--line:#d9dfea;--bg:#f4f6fa;--blue:#1d4ed8;--ok:#15803d;--bad:#b42318;--warn:#fff4e0}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}body.host main{max-width:1080px}
+h1{font-size:24px;margin:8px 0 4px}h2{font-size:19px;margin:24px 0 8px}h3{font-size:16px;margin:0}
+p{margin:6px 0}.mut{color:var(--mut)}.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+label{display:block;font-weight:600;margin:12px 0 4px}input,select{width:100%;font:inherit;padding:11px;border:1px solid #aeb8cb;border-radius:8px;background:#fff;color:inherit}
+button{font:inherit;font-weight:600;min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid #aeb8cb;background:#fff;color:var(--ink);cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #93b4ff;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.opt{display:block;width:100%;text-align:left;margin:8px 0;font-weight:500;overflow-wrap:anywhere}
+[aria-pressed=true]{border-color:var(--blue);background:#e8efff;box-shadow:inset 0 0 0 1px var(--blue)}
+.good{border-color:var(--ok);background:#eaf7ee}.miss{border-color:var(--bad);background:#fdeeec}.err{color:var(--bad);font-weight:600}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:14px;font-weight:700}
+.full{background:var(--warn);color:#8a4b00}.line{background:#eaf7ee;color:var(--ok)}.none{background:#eef1f6;color:var(--mut)}
+.q{display:grid;grid-template-columns:90px 1fr;gap:12px}.pick{display:grid;grid-template-columns:minmax(0,1fr) 110px 34px;gap:8px;align-items:center;font-size:14px;margin:4px 0;overflow-wrap:anywhere}
+.pick.r{font-weight:700;color:var(--ok)}progress{width:100%;height:10px;accent-color:var(--blue)}.pick.r progress{accent-color:var(--ok)}
+details{margin-top:8px}summary{cursor:pointer;font-weight:600;color:var(--blue)}dl{margin:8px 0}dt{font-weight:600;font-size:14px;color:var(--mut)}dd{margin:0 0 8px;overflow-wrap:anywhere}
+@media(max-width:600px){.q{grid-template-columns:1fr}.pick{grid-template-columns:minmax(0,1fr) 60px 28px}}
+h2.top{margin-top:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:8px;font-size:15px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+</style></head><body><main><h1>SparkCV workshop quiz</h1><div id="app" aria-live="polite"><p class="mut">Loading...</p></div></main><script type="module">
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k in n && k !== "list") n[k] = v; else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+}
+const URL_ = "https://nedxmkflznwectulxttr.supabase.co/rest/v1/rpc/", KEY = "sb_publishable_KICDKgCSRykE2aGSQMePhQ_zT9fCvO5"; // public key, safe in a web page
+async function api(fn, body) {
+  let r;
+  try { r = await fetch(URL_ + fn, { method: "POST", headers: { "Content-Type": "application/json", apikey: KEY }, body: JSON.stringify(body) }); }
+  catch { throw new Error("No connection. Check your internet."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw Object.assign(new Error((r.ok && j.error) || "Something went wrong. Try again."), { status: r.ok ? j.status : r.status });
+  return j;
+}
+function fill(node, ...kids) { node.replaceChildren(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== "")); }
+
+addEventListener("hashchange", () => location.reload());
+if (location.hash === "#trainer") { document.body.className = "host"; document.title = "Trainer view, SparkCV quiz"; document.querySelector("h1").textContent = "Trainer view"; trainer(); } else annotator();
+
+function annotator() {
+const app = document.getElementById("app"), show = (...k) => fill(app, ...k);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { return; } };
+let me = load("me", null), state = null, idx = 0, mine = [], sending = Promise.resolve(), note = "", timer, drawn = "";
+const group = () => (me.loc === "Mexico" ? "mexico" : "india");
+const key = () => `ans-${group()}-${state.quiz}`;
+
+function join() {
+  const name = el("input", { id: "name", maxLength: 60, autocomplete: "name", value: me?.name || "" });
+  const loc = el("select", { id: "loc" }, el("option", { value: "" }, "Choose"), ["Mexico", "Hyderabad", "Bangalore"].map((l) => el("option", { value: l, selected: me?.loc === l }, l)));
+  const err = el("p", { className: "err", role: "alert" });
+  show(el("form", { className: "card", onsubmit: (e) => {
+    e.preventDefault();
+    if (!name.value.trim() || !loc.value) { err.textContent = "Enter your name and choose your location."; return; }
+    me = { name: name.value.trim(), loc: loc.value, pid: me?.pid || crypto.randomUUID() }; save("me", me); drawn = ""; check();
+  } }, el("p", {}, "There are three short quizzes, one before each part. Your score is not shown to other annotators."),
+  el("label", { htmlFor: "name" }, "Your full name"), name, el("label", { htmlFor: "loc" }, "Your location"), loc, err, el("div", { className: "row" }, el("button", { className: "pri" }, "Join"))));
+}
+
+async function check() {
+  clearTimeout(timer);
+  try { state = await api("cvq_state", { p_group: group() }); note = ""; } catch (e) { note = e.message; }
+  if (state) {
+    const id = `${state.quiz}-${state.phase}`;
+    if (id !== drawn || note || state.phase === "wait") {
+      if (id !== drawn && state.phase !== "wait") { mine = load(key(), null) || state.questions.map(() => null); idx = Math.max(0, mine.indexOf(null)); if (!mine.includes(null)) idx = mine.length; }
+      drawn = id; draw();
+    }
+  } else wait();
+  timer = setTimeout(check, 15000);
+}
+const who = () => el("p", { className: "mut" }, `${me.name}, ${me.loc} `, el("button", { onclick: () => { clearTimeout(timer); join(); } }, "Change"));
+const noteEl = () => (note ? el("p", { className: "err", role: "alert" }, note) : null);
+function wait(text = "Wait for your trainer to open the next quiz. This page updates by itself.") {
+  show(el("div", { className: "card" }, el("h2", {}, "You are in"), el("p", {}, text), noteEl(), el("button", { onclick: check }, "Check now")), who());
+}
+function push() {
+  const body = { pid: me.pid, name: me.name, loc: me.loc, quiz: state.quiz, answers: [...mine] };
+  sending = sending.catch(() => {}).then(() => api("cvq_save", { p: body })).then(() => { if (note) { note = ""; draw(); } }, (e) => { note = `Your last answer was not saved. ${e.message}`; draw(); });
+}
+function draw() {
+  if (state.phase === "wait") return wait();
+  const qs = state.questions, head = el("h2", {}, `Quiz ${state.quiz}: ${state.title}`);
+  if (state.phase === "answers") {
+    const right = qs.filter((q, i) => mine[i] === q.c).length;
+    return show(head, el("p", {}, `You got ${right} of ${qs.length} right. Your trainer will explain them now.`), qs.map((q, i) => el("div", { className: "card" }, el("h3", {}, `${i + 1}. ${q.q}`),
+      el("p", {}, `Your answer: ${mine[i] === null ? "none" : q.a[mine[i]]} ${mine[i] === q.c ? "(right)" : "(not right)"}`), mine[i] === q.c ? null : el("p", {}, el("strong", {}, `Right answer: ${q.a[q.c]}`)), el("p", { className: "mut" }, q.why))), who());
+  }
+  if (idx >= qs.length) return show(head, el("div", { className: "card" }, el("h3", {}, note ? "Not saved yet" : "Done. Thank you."), el("p", {}, "Wait for your trainer. The answers appear here when the quiz closes."), noteEl(), note ? el("button", { className: "pri", onclick: push }, "Send again") : null, el("div", { className: "row" }, el("button", { onclick: () => { idx = 0; draw(); } }, "Review my answers"))), who());
+  const q = qs[idx];
+  show(head, el("div", { className: "card" }, el("p", { className: "mut" }, `Question ${idx + 1} of ${qs.length}`), el("h3", {}, q.q),
+    el("div", { role: "group", "aria-label": "Answers" }, q.a.map((a, k) => el("button", { className: "opt", "aria-pressed": String(mine[idx] === k), onclick: () => { mine[idx] = k; save(key(), mine); draw(); } }, a))), noteEl(),
+    el("div", { className: "row" }, idx > 0 && el("button", { onclick: () => { idx--; draw(); } }, "Back"), el("button", { className: "pri", disabled: mine[idx] === null, onclick: () => { push(); idx++; draw(); } }, idx === qs.length - 1 ? "Finish" : "Next"))));
+}
+if (me?.pid && me.name && me.loc) check(); else join();
+}
+
+function trainer() {
+const app = document.getElementById("app"), show = (...k) => fill(app, ...k);
+let pin = sessionStorage.getItem("pin") || "", group = "mexico", quiz = 1, data = null, err = "", timer, seq = 0; const opened = new Set();
+const call = (action, extra = {}) => api("cvq_host", { p: { pin, action, group, quiz, ...extra } });
+
+function pinForm(first, msg = "") {
+  const a = el("input", { type: "password", id: "pin", autocomplete: first ? "new-password" : "current-password" }), b = first ? el("input", { type: "password", id: "pin2", autocomplete: "new-password" }) : null, e = el("p", { className: "err", role: "alert" }, msg);
+  show(el("form", { className: "card", onsubmit: async (ev) => {
+    ev.preventDefault();
+    if (first && a.value !== b.value) { e.textContent = "The two PINs are different."; return; }
+    pin = a.value;
+    try { if (first) await call("setpin"); await refresh(true); sessionStorage.setItem("pin", pin); } catch (x) { e.textContent = x.message; }
+  } }, el("p", {}, first ? "First visit: choose a trainer PIN (8 characters or more). You need it every time you open this page. Do not reuse a password." : "Enter the trainer PIN."),
+  el("label", { htmlFor: "pin" }, "Trainer PIN"), a, first && [el("label", { htmlFor: "pin2" }, "Type it again"), b], e, el("div", { className: "row" }, el("button", { className: "pri" }, first ? "Save PIN" : "Open"))));
+}
+async function refresh(strict) {
+  clearTimeout(timer); const my = ++seq;
+  try { const d = await call("results"); if (my !== seq) return; data = d; err = ""; } catch (e) {
+    if (strict) throw e; if (my !== seq) return;
+    if (e.status === 401) { sessionStorage.removeItem("pin"); return pinForm(false, e.message); } err = `${e.message} Showing the last numbers.`;
+  }
+  if (data) draw();
+  timer = setTimeout(() => (document.hidden ? (timer = setTimeout(refresh, 10000)) : refresh()), data?.state.phase === "open" ? 5000 : 20000);
+}
+async function set(phase) { try { await call("set", { phase }); err = ""; } catch (e) { err = e.message; } refresh(); }
+const pct = (q) => (q.answered ? Math.round((100 * q.picks[q.c]) / q.answered) : null);
+const link = (u) => (/^https:\/\/\S+$/.test(u) ? el("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, u) : u);
+function caseBox(c, open) {
+  const id = `${group}${quiz}${c.topic}`;
+  return el("details", { open: open || opened.has(id), ontoggle: (e) => (e.target.open ? opened.add(id) : opened.delete(id)) }, el("summary", {}, c.case ? `Case ${c.case}: what to say and links` : "What to say"),
+    el("dl", {}, [["Say this", c.teach], ["What went wrong", c.wrong], ["Right answer", c.right], ["Reference page", c.ref], [`Competitor page${c.site ? ` (${c.site})` : ""}`, c.comp]].filter((x) => x[1]).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, link(d))])));
+}
+async function csv() {
+  try {
+    const { rows, key } = await call("export"), n = key[0].length, safe = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
+    const out = [["Quiz", "Name", "Location", "Right", "Out of", ...Array.from({ length: n }, (_, i) => `Q${i + 1}`), "Last saved (UTC)"], ...rows.map((r) => { const ok = r.answers.map((a, i) => a === key[r.quiz - 1][i]); return [r.quiz, r.name, r.loc, ok.filter(Boolean).length, n, ...r.answers.map((a, i) => (a === null ? "no answer" : ok[i] ? "right" : "wrong")), r.at]; })];
+    const u = URL.createObjectURL(new Blob(["\ufeff" + out.map((r) => r.map(safe).join(",")).join("\r\n")], { type: "text/csv" }));
+    el("a", { href: u, download: `sparkcv-quiz-${group}.csv` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+  } catch (e) { err = e.message; draw(); }
+}
+function draw() {
+  const s = data.state, live = s.quiz === quiz ? s.phase : "wait", seg = (items, cur, fn) => el("div", { className: "row" }, items.map(([v, l]) => el("button", { "aria-pressed": String(v === cur), onclick: () => { fn(v); refresh(); } }, l)));
+  const qs = data.questions.map((q, i) => ({ ...q, n: i + 1, p: pct(q) })), weak = qs.filter((q) => q.p !== null && q.p < 70).sort((a, b) => a.p - b.p), good = qs.filter((q) => q.p !== null && q.p >= 70);
+  show(seg([["mexico", "Mexico"], ["india", "Hyderabad + Bangalore"]], group, (v) => { group = v; quiz = 1; }), seg([[1, "Quiz 1"], [2, "Quiz 2"], [3, "Quiz 3"]], quiz, (v) => { quiz = v; }),
+    err && el("p", { className: "err", role: "alert" }, err),
+    el("div", { className: "card" }, el("h2", { className: "top" }, `Quiz ${quiz}: ${data.title}`),
+      el("p", {}, { wait: "Not open. Annotators see a waiting screen.", open: "OPEN. Annotators are answering now.", answers: "CLOSED. Annotators can see the right answers." }[live]),
+      live === "wait" && s.phase === "open" && el("p", { className: "err" }, `Quiz ${s.quiz} is open right now. Opening this one closes it.`),
+      el("div", { className: "row" }, el("button", { className: live === "wait" ? "pri" : "", disabled: live === "open", onclick: () => set("open") }, "1. Open quiz"), el("button", { className: live === "open" ? "pri" : "", disabled: live !== "open", onclick: () => set("answers") }, "2. Close and show answers"), el("button", { onclick: csv }, "Download all answers")),
+      el("p", {}, el("span", { className: "big" }, `${data.finished} finished`), ` of ${data.started} who started`), data.waitingFor.length > 0 && el("p", { className: "mut" }, `Still answering: ${data.waitingFor.join(", ")}`)),
+    el("div", { className: "card" }, el("h2", { className: "top" }, "What to teach now"), data.started === 0 ? el("p", { className: "mut" }, "The list appears here when answers come in.") : [
+      weak.length ? [el("p", {}, "Teach these in full, in this order (below 70% right):"), el("ol", {}, weak.map((q) => el("li", {}, el("strong", {}, q.topic), `: ${q.p}% right`)))] : el("p", {}, "Everything is at 70% or more. One line per rule is enough."),
+      weak.length > 0 && good.length > 0 && el("p", { className: "mut" }, `One line each: ${good.map((q) => q.topic).join("; ")}.`), live === "open" && el("p", { className: "mut" }, "Numbers still move while the quiz is open.")]),
+    data.people.length > 0 && el("details", { className: "card", open: opened.has("people"), ontoggle: (e) => (e.target.open ? opened.add("people") : opened.delete("people")) }, el("summary", {}, "Scores by person (don't show this on a shared screen)"),
+      el("div", { className: "scroll" }, el("table", {}, el("tr", {}, ["Name", "Location", "Quiz 1", "Quiz 2", "Quiz 3", "Total", ""].map((t) => el("th", {}, t))), data.people.map((x) => { const v = Object.values(x.scores), t = Math.round((100 * v.reduce((a, c) => a + c, 0)) / (6 * v.length)); return el("tr", {}, [x.name, x.loc, ...[1, 2, 3].map((k) => (k in x.scores ? `${x.scores[k]} of 6` : "-")), `${t}%`].map((c) => el("td", {}, c)), el("td", {}, el("span", { className: `tag ${t < 70 ? "full" : "line"}` }, t < 70 ? "Needs help" : "OK"))); })))),
+    el("h2", {}, "Question by question"), qs.map((q) => el("div", { className: "card q" }, el("div", {}, el("div", { className: "big" }, q.p === null ? "-" : `${q.p}%`), el("span", { className: `tag ${q.p === null ? "none" : q.p < 70 ? "full" : "line"}` }, q.p === null ? "No answers" : q.p < 70 ? "Teach in full" : "One line")),
+      el("div", {}, el("h3", {}, `${q.n}. ${q.q}`), q.a.map((a, k) => el("div", { className: `pick${k === q.c ? " r" : ""}` }, el("span", {}, k === q.c ? `${a} (right)` : a), el("progress", { max: Math.max(1, q.answered), value: q.picks[k], "aria-label": a }), el("span", {}, String(q.picks[k])))), caseBox(q)))),
+    data.extras.length > 0 && [el("h2", {}, "Extra cases, if there is time"), data.extras.map((c) => el("div", { className: "card" }, el("h3", {}, c.topic), caseBox(c)))]);
+}
+(async () => { try { if (pin) { await refresh(true); return; } } catch { pin = ""; sessionStorage.removeItem("pin"); } try { const r = await api("cvq_host", { p: { action: "status" } }); pinForm(!r.hasPin); } catch (e) { show(el("p", { className: "err" }, e.message), el("button", { onclick: () => location.reload() }, "Try again")); } })();
+}
+</script></body></html>
