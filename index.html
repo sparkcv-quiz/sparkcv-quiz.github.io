@@ -130,8 +130,8 @@ async function refresh(strict) {
 async function set(phase) { try { await call("set", { phase }); err = ""; } catch (e) { err = e.message; } refresh(); }
 const pct = (q) => (q.answered ? Math.round((100 * q.picks[q.c]) / q.answered) : null);
 const link = (u) => (/^https:\/\/\S+$/.test(u) ? el("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, u) : u);
-function caseBox(c, open) {
-  const id = `${group}${quiz}${c.topic}`;
+function caseBox(c, open, pre = "") {
+  const id = `${pre}${group}${quiz}${c.topic}`;
   return el("details", { open: open || opened.has(id), ontoggle: (e) => (e.target.open ? opened.add(id) : opened.delete(id)) }, el("summary", {}, c.case ? `Case ${c.case}: what to say and links` : "What to say"),
     el("dl", {}, [["Say this", c.teach], ["What went wrong", c.wrong], ["Right answer", c.right], ["Reference page", c.ref], [`Competitor page${c.site ? ` (${c.site})` : ""}`, c.comp]].filter((x) => x[1]).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, link(d))])));
 }
@@ -141,6 +141,11 @@ function whoBox(q, i) {
   return el("details", { open: opened.has(id), ontoggle: (e) => (e.target.open ? opened.add(id) : opened.delete(id)) }, el("summary", {}, "Who picked what (don't show this on a shared screen)"),
     el("dl", {}, [...q.a.map((a, k) => [k === q.c ? `${a} (right)` : a, names(k) || "Nobody"]), ["No answer yet", names(null)]].filter((x) => x[1]).flatMap(([t, d]) => [el("dt", {}, t), el("dd", {}, d)])));
 }
+function mixUp(q) {
+  const k = q.picks.reduce((b, n, i) => (i !== q.c && n > (b < 0 ? 0 : q.picks[b]) ? i : b), -1);
+  return k < 0 ? null : el("p", { className: "mut" }, `Most common wrong answer (${q.picks[k]} of ${q.answered}): ${q.a[k]}`);
+}
+const caseName = (q) => (q.case ? `Case ${q.case}` : `Question ${q.n}, no case`);
 async function csv() {
   try {
     const { rows, key } = await call("export"), n = key[0].length, safe = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
@@ -160,8 +165,8 @@ function draw() {
       el("div", { className: "row" }, el("button", { className: live === "wait" ? "pri" : "", disabled: live === "open", onclick: () => set("open") }, "1. Open quiz"), el("button", { className: live === "open" ? "pri" : "", disabled: live !== "open", onclick: () => set("answers") }, "2. Close and show answers"), el("button", { onclick: csv }, "Download all answers")),
       el("p", {}, el("span", { className: "big" }, `${data.finished} finished`), ` of ${data.started} who started`), data.waitingFor.length > 0 && el("p", { className: "mut" }, `Still answering: ${data.waitingFor.join(", ")}`)),
     el("div", { className: "card" }, el("h2", { className: "top" }, "What to teach now"), data.started === 0 ? el("p", { className: "mut" }, "The list appears here when answers come in.") : [
-      weak.length ? [el("p", {}, "Teach these in full, in this order (below 70% right):"), el("ol", {}, weak.map((q) => el("li", {}, el("strong", {}, q.topic), `: ${q.p}% right`)))] : el("p", {}, "Everything is at 70% or more. One line per rule is enough."),
-      weak.length > 0 && good.length > 0 && el("p", { className: "mut" }, `One line each: ${good.map((q) => q.topic).join("; ")}.`), live === "open" && el("p", { className: "mut" }, "Numbers still move while the quiz is open.")]),
+      weak.length ? [el("p", {}, `Explain ${weak.length === 1 ? "this one" : `these ${weak.length}`} in full, in this order (below 70% right):`), el("ol", {}, weak.map((q) => el("li", {}, el("strong", {}, `${caseName(q)}: ${q.topic}`), `, ${q.p}% right`, mixUp(q), caseBox(q, false, "t"))))] : el("p", {}, "Everything is at 70% or more. No case needs explaining. One line per rule is enough."),
+      good.length > 0 && el("p", { className: "mut" }, `Skip these cases, say the rule in one line: ${good.map((q) => `${caseName(q)} (${q.topic}, ${q.p}%)`).join("; ")}.`), live === "open" && el("p", { className: "mut" }, "Numbers still move while the quiz is open.")]),
     data.people.length > 0 && el("details", { className: "card", open: opened.has("people"), ontoggle: (e) => (e.target.open ? opened.add("people") : opened.delete("people")) }, el("summary", {}, "Scores by person (don't show this on a shared screen)"),
       el("div", { className: "scroll" }, el("table", {}, el("tr", {}, ["Name", "Location", "Quiz 1", "Quiz 2", "Quiz 3", "Total", ""].map((t) => el("th", {}, t))), data.people.map((x) => { const v = Object.values(x.scores), t = Math.round((100 * v.reduce((a, c) => a + c, 0)) / (6 * v.length)); return el("tr", {}, [x.name, x.loc, ...[1, 2, 3].map((k) => (k in x.scores ? `${x.scores[k]} of 6` : "-")), `${t}%`].map((c) => el("td", {}, c)), el("td", {}, el("span", { className: `tag ${t < 70 ? "full" : "line"}` }, t < 70 ? "Needs help" : "OK"))); })))),
     el("h2", {}, "Question by question"), qs.map((q) => el("div", { className: "card q" }, el("div", {}, el("div", { className: "big" }, q.p === null ? "-" : `${q.p}%`), el("span", { className: `tag ${q.p === null ? "none" : q.p < 70 ? "full" : "line"}` }, q.p === null ? "No answers" : q.p < 70 ? "Teach in full" : "One line")),
